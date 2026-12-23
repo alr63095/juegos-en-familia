@@ -521,7 +521,13 @@
 
   function conectarJugador(codigo, perfil) {
     app.className = 'vista-cargando';
-    app.innerHTML = '<div class="cargando"><span class="dado-girando">🎲</span><p>Entrando en la sala…</p></div>';
+    app.innerHTML = `<div class="cargando"><span class="dado-girando">🎲</span>
+      <p id="txt-cargando">Entrando en la sala…</p><p class="ayuda" id="txt-detalle"></p></div>`;
+    const textos = {
+      servidor: 'Conectando…',
+      buscando: `Buscando la sala ${codigo}…`,
+      lento: 'Está tardando más de lo normal… seguimos intentándolo',
+    };
     let ultimaVista = null;
     conexionJugador = Red.unirse(codigo, perfil, {
       alMensaje: (msg) => {
@@ -531,20 +537,43 @@
         else if (msg.t === 'cerrada') mensajeFinal('👋 La partida ha terminado', 'El anfitrión ha cerrado la sala. ¡Gracias por jugar!');
       },
       alEstado: (estado) => {
+        if (!ultimaVista && textos[estado] && $('#txt-cargando')) $('#txt-cargando').textContent = textos[estado];
         if (estado === 'no-existe') mensajeFinal('🤔 No encontramos esa sala', 'Revisa el código que aparece en la pantalla e inténtalo otra vez.', true);
+        else if (estado === 'sin-servidor') mensajeFinal('📡 Sin conexión', 'No hemos podido conectar con el servidor. Comprueba que el móvil tiene internet.', true);
         else if (estado === 'reconectando' && ultimaVista) aviso('Reconectando…', 1500);
-        else if (estado === 'perdido') mensajeFinal('📡 Se perdió la conexión', 'No hemos podido volver a conectar con la sala.', true);
+        else if (estado === 'perdido') {
+          if (ultimaVista) mensajeFinal('📡 Se perdió la conexión', 'No hemos podido volver a conectar con la sala.', true);
+          else mensajeFinal('😕 No conseguimos entrar en la sala',
+            'La sala existe, pero tu móvil no logra conectar con la pantalla. Prueba a recargar la página de la tele y volver a escanear. Si sigue fallando, avísanos con el dato técnico de abajo.', true, true);
+        }
       },
     });
   }
 
-  function mensajeFinal(titulo, texto, reintentar = false) {
+  // Comprueba qué tipos de conexión puede preparar este dispositivo (para diagnosticar fallos).
+  async function diagnosticoRed() {
+    const tipos = new Set();
+    try {
+      const pc = new RTCPeerConnection({ iceServers: await Red.servidoresIce() });
+      pc.createDataChannel('prueba');
+      pc.onicecandidate = (e) => { if (e.candidate) tipos.add(e.candidate.type || (e.candidate.candidate.match(/ typ (\w+)/) || [])[1]); };
+      await pc.setLocalDescription(await pc.createOffer());
+      await new Promise((r) => setTimeout(r, 5000));
+      pc.close();
+    } catch (err) { return 'error: ' + err.message; }
+    const t = [...tipos].filter(Boolean);
+    return `red: ${t.join(', ') || 'ninguna'} · relay ${t.includes('relay') ? 'sí' : 'no'}`;
+  }
+
+  function mensajeFinal(titulo, texto, reintentar = false, conDiagnostico = false) {
     if (conexionJugador) conexionJugador.salir();
     app.className = 'vista-unirse';
     app.innerHTML = `<div class="tarjeta centro"><h2>${titulo}</h2><p>${texto}</p>
       ${reintentar ? '<button class="boton" id="otra-vez">Volver a intentarlo</button>' : ''}
-      <a class="boton boton-secundario" href="${location.pathname}">Ir al inicio</a></div>`;
+      <a class="boton boton-secundario" href="${location.pathname}">Ir al inicio</a>
+      ${conDiagnostico ? '<p class="ayuda" id="diagnostico">Comprobando la red…</p>' : ''}</div>`;
     if (reintentar) $('#otra-vez').addEventListener('click', () => location.reload());
+    if (conDiagnostico) diagnosticoRed().then((d) => { const el = $('#diagnostico'); if (el) el.textContent = d; });
   }
 
   let claveJugador = null;

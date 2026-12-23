@@ -12,6 +12,18 @@ window.CONFIG = {
     activos: false,
   },
 
+  // Servidor TURN: reenvía los datos cuando los dispositivos no pueden hablar directamente
+  // (routers que lo bloquean, móviles con datos, wifis de invitados...).
+  // Por defecto usa Open Relay (gratuito y público, sin garantías). Para algo más fiable, crea una
+  // cuenta gratuita en metered.ca y rellena meteredApp y meteredApiKey (20 GB/mes gratis).
+  turn: {
+    hostSecreto: 'staticauth.openrelay.metered.ca',
+    secreto: 'openrelayprojectsecret',
+    meteredApp: '',     // p. ej. 'juegosenfamilia' (de juegosenfamilia.metered.live)
+    meteredApiKey: '',
+    servidores: [],     // o una lista propia de iceServers
+  },
+
   // Servidor de conexión entre dispositivos. null = servidor público gratuito de PeerJS.
   // Para usar uno propio: { host: 'mi-servidor.com', port: 443, path: '/', secure: true }
   servidorPeer: null,
